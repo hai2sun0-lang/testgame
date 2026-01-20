@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no" />
+  <title>うんちくんフードハンター</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: #f5f5f5;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-start;
+      height: 100vh;
+      overflow: hidden;
+    }
+    h1 {
+      font-size: 20px;
+      margin: 8px 0 4px;
+    }
+    #info {
+      font-size: 14px;
+      margin-bottom: 4px;
+    }
+    #score {
+      font-weight: bold;
+      margin-bottom: 8px;
+    }
+    #game {
+      position: relative;
+      background: #ffffff;
+      border: 2px solid #ccc;
+      border-radius: 12px;
+      width: min(90vw, 420px);
+      height: min(60vh, 420px);
+      max-height: 420px;
+      overflow: hidden;
+      touch-action: none;
+    }
+    .entity {
+      position: absolute;
+      font-size: 32px;
+      transform: translate(-50%, -50%);
+      user-select: none;
+      pointer-events: none;
+    }
+    #player {
+      transition: transform 0.05s linear;
+    }
+    #controls {
+      margin-top: 10px;
+      display: grid;
+      grid-template-columns: 60px 60px 60px;
+      grid-template-rows: 60px 60px 60px;
+      gap: 6px;
+      justify-content: center;
+      align-items: center;
+    }
+    .btn {
+      width: 60px;
+      height: 60px;
+      border-radius: 16px;
+      border: none;
+      background: #e0e0e0;
+      box-shadow: 0 2px 0 #b0b0b0;
+      font-size: 24px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+    .btn:active {
+      transform: translateY(2px);
+      box-shadow: 0 0 0 #b0b0b0;
+      background: #d0d0d0;
+    }
+    #btn-up   { grid-column: 2; grid-row: 1; }
+    #btn-left { grid-column: 1; grid-row: 2; }
+    #btn-right{ grid-column: 3; grid-row: 2; }
+    #btn-down { grid-column: 2; grid-row: 3; }
+
+    #food-list {
+      margin-top: 4px;
+      font-size: 20px;
+      text-align: center;
+      min-height: 28px;
+    }
+  </style>
+</head>
+<body>
+  <h1>💩フードハンター</h1>
+  <div id="info">十字ボタン or キーボード矢印キーで動かしてね</div>
+  <div id="score">スコア: 0</div>
+  <div id="game">
+    <div id="player" class="entity">💩<span style="font-size:18px;display:block;line-height:1;">👐</span></div>
+    <!-- foodはJSで追加 -->
+  </div>
+
+  <div id="controls">
+    <div></div>
+    <button id="btn-up" class="btn">⬆️</button>
+    <div></div>
+    <button id="btn-left" class="btn">⬅️</button>
+    <div></div>
+    <button id="btn-right" class="btn">➡️</button>
+    <div></div>
+    <button id="btn-down" class="btn">⬇️</button>
+    <div></div>
+  </div>
+
+  <div id="food-list"></div>
+
+  <script>
+    const game = document.getElementById("game");
+    const player = document.getElementById("player");
+    const scoreEl = document.getElementById("score");
+    const foodListEl = document.getElementById("food-list");
+
+    const foods = ["🍎","🍌","🍇","🍓","🍕","🍔","🍟","🍣","🍩","🍪","🍙","🍜","🍫","🍰","🍦","🥐","🥟","🍤","🍉","🍊"];
+    let collectedFoods = [];
+    let score = 0;
+
+    let gameRect = game.getBoundingClientRect();
+    let px = gameRect.width / 2;
+    let py = gameRect.height / 2;
+    const speed = 14;
+
+    function updatePlayerPosition() {
+      player.style.left = px + "px";
+      player.style.top = py + "px";
+    }
+
+    function clampPosition() {
+      const margin = 20;
+      px = Math.max(margin, Math.min(gameRect.width - margin, px));
+      py = Math.max(margin, Math.min(gameRect.height - margin, py));
+    }
+
+    function spawnFood() {
+      const food = document.createElement("div");
+      food.className = "entity food";
+      food.textContent = foods[Math.floor(Math.random() * foods.length)];
+      const margin = 24;
+      const x = margin + Math.random() * (gameRect.width - margin * 2);
+      const y = margin + Math.random() * (gameRect.height - margin * 2);
+      food.style.left = x + "px";
+      food.style.top = y + "px";
+      game.appendChild(food);
+    }
+
+    function ensureFoodCount() {
+      const current = game.querySelectorAll(".food").length;
+      const target = 5;
+      for (let i = current; i < target; i++) {
+        spawnFood();
+      }
+    }
+
+    function distance(ax, ay, bx, by) {
+      const dx = ax - bx;
+      const dy = ay - by;
+      return Math.sqrt(dx * dx + dy * dy);
+    }
+
+    function checkCollisions() {
+      const foodsEls = Array.from(game.querySelectorAll(".food"));
+      foodsEls.forEach(f => {
+        const rect = f.getBoundingClientRect();
+        const fx = rect.left - gameRect.left + rect.width / 2;
+        const fy = rect.top - gameRect.top + rect.height / 2;
+        if (distance(px, py, fx, fy) < 30) {
+          const emoji = f.textContent;
+          collectedFoods.push(emoji);
+          score++;
+          scoreEl.textContent = "スコア: " + score;
+          foodListEl.textContent = collectedFoods.join(" ");
+          f.remove();
+        }
+      });
+      ensureFoodCount();
+    }
+
+    function move(dx, dy) {
+      px += dx * speed;
+      py += dy * speed;
+      clampPosition();
+      updatePlayerPosition();
+      checkCollisions();
+    }
+
+    // キーボード操作
+    window.addEventListener("keydown", (e) => {
+      let handled = true;
+      if (e.key === "ArrowUp") move(0, -1);
+      else if (e.key === "ArrowDown") move(0, 1);
+      else if (e.key === "ArrowLeft") move(-1, 0);
+      else if (e.key === "ArrowRight") move(1, 0);
+      else handled = false;
+      if (handled) e.preventDefault();
+    });
+
+    // タッチボタン操作
+    function bindButton(id, dx, dy) {
+      const btn = document.getElementById(id);
+      const handler = (ev) => {
+        ev.preventDefault();
+        move(dx, dy);
+      };
+      btn.addEventListener("touchstart", handler);
+      btn.addEventListener("click", handler);
+    }
+
+    bindButton("btn-up", 0, -1);
+    bindButton("btn-down", 0, 1);
+    bindButton("btn-left", -1, 0);
+    bindButton("btn-right", 1, 0);
+
+    // 画面サイズが変わったときに再計算
+    window.addEventListener("resize", () => {
+      const oldRect = gameRect;
+      gameRect = game.getBoundingClientRect();
+      // 中心を保つように軽く補正
+      const ratioX = gameRect.width / oldRect.width;
+      const ratioY = gameRect.height / oldRect.height;
+      px *= ratioX;
+      py *= ratioY;
+      clampPosition();
+      updatePlayerPosition();
+    });
+
+    // 初期化
+    updatePlayerPosition();
+    ensureFoodCount();
+  </script>
+</body>
+</html>
